@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My弱点英単語帳（クラウド同期版）</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- パスコードロック画面 -->
+  <div id="lock-screen" class="lock-screen">
+    <div class="lock-card">
+      <h2>🔒 パスコード入力</h2>
+      <p>合言葉（4桁の数字）を入力してください</p>
+      <input type="password" id="passcode-input" maxlength="4" placeholder="****" inputmode="numeric">
+      <button id="unlock-btn" class="primary-btn">ロック解除</button>
+      <p id="lock-error" class="error-msg hidden">パスコードが違います</p>
+    </div>
+  </div>
+
+  <!-- メインアプリ画面 -->
+  <div id="main-app" class="app-container hidden">
+    <header class="app-header">
+      <h1>My英単語帳</h1>
+      <nav class="nav-buttons">
+        <button id="nav-home" class="nav-btn active">テスト</button>
+        <button id="nav-add" class="nav-btn">追加</button>
+        <button id="nav-list" class="nav-btn">一覧</button>
+        <button id="nav-data" class="nav-btn">データ</button>
+      </nav>
+    </header>
+
+    <!-- ① ホーム（テスト開始）画面 -->
+    <main id="screen-home" class="screen active">
+      <div class="card home-card">
+        <p id="sync-status" class="sync-status">🔄 データベースと同期中...</p>
+        <p class="subtitle">出題対象: <span id="active-word-count">0</span> 語（全 <span id="total-word-count">0</span> 語）</p>
+        <h2>弱点克服 20問テスト</h2>
+        <p class="desc">五択から正しい和訳を選んでください。<br>解答後、メモの確認と画面タップで次に進みます。</p>
+        <button id="start-btn" class="primary-btn">テストを始める</button>
+      </div>
+    </main>
+
+    <!-- ② クイズ画面 -->
+    <main id="screen-quiz" class="screen">
+      <div class="quiz-header">
+        <span id="question-progress">第 1 / 20 問</span>
+        <span id="current-score">正解数: 0</span>
+      </div>
+
+      <div class="card word-card">
+        <span id="question-pos" class="pos-badge">名</span>
+        <p id="question-word" class="english-word">word</p>
+      </div>
+
+      <div id="feedback-box" class="feedback-box hidden">
+        <p id="feedback-text" class="feedback-text">⭕ 正解！</p>
+        <p id="feedback-answer" class="feedback-answer"></p>
+        <div id="feedback-memo" class="feedback-memo hidden"></div>
+        <p class="tap-next">▼ 画面のどこかをタップして次へ</p>
+      </div>
+
+      <div id="choices-container" class="choices-container">
+        <button class="choice-btn" data-index="0"></button>
+        <button class="choice-btn" data-index="1"></button>
+        <button class="choice-btn" data-index="2"></button>
+        <button class="choice-btn" data-index="3"></button>
+        <button class="choice-btn" data-index="4"></button>
+      </div>
+
+      <div id="next-overlay" class="next-overlay hidden"></div>
+    </main>
+
+    <!-- ③ 最終結果画面 -->
+    <main id="screen-result" class="screen">
+      <div class="card result-summary">
+        <h2>テスト結果</h2>
+        <p class="final-score"><span id="final-score-num">0</span> / <span id="final-total-num">20</span> 問正解</p>
+        <div class="result-actions">
+          <button id="retry-btn" class="primary-btn">もう一度挑戦する</button>
+          <button id="to-data-btn" class="secondary-btn">データを見る</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>今回の解答一覧</h3>
+        <ul id="result-list" class="result-list"></ul>
+      </div>
+    </main>
+
+    <!-- ④ 単語追加画面 -->
+    <main id="screen-add" class="screen">
+      <div class="card">
+        <h2>新しい単語・熟語を追加</h2>
+        <div class="form-group">
+          <label>英単語・熟語・短文 <span class="req">*必須</span></label>
+          <input type="text" id="input-word" placeholder="例: take advantage of">
+        </div>
+
+        <div class="form-group">
+          <label>品詞・種類</label>
+          <select id="input-pos">
+            <option value="名">名（名詞）</option>
+            <option value="動">動（動詞）</option>
+            <option value="自">自（自動詞）</option>
+            <option value="他">他（他動詞）</option>
+            <option value="形">形（形容詞）</option>
+            <option value="副">副（副詞）</option>
+            <option value="前">前（前置詞）</option>
+            <option value="接">接（接続詞）</option>
+            <option value="熟">熟（熟語・イディオム）</option>
+            <option value="構">構（構文・短文）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <div class="label-row">
+            <label>和訳（意味） <span class="req">*必須</span></label>
+            <button type="button" id="auto-translate-btn" class="auto-btn">✨ 和訳を自動取得</button>
+          </div>
+          <input type="text" id="input-meaning" placeholder="例: 〜を利用する">
+        </div>
+
+        <div class="form-group">
+          <label>メモ・覚え方・補足（解答後に表示されます）</label>
+          <textarea id="input-memo" rows="3" placeholder="例: make use of と同じ意味。長文で頻出。"></textarea>
+        </div>
+
+        <button id="save-word-btn" class="primary-btn full-width">データベースに保存する</button>
+        <p id="add-message" class="status-msg"></p>
+      </div>
+    </main>
+
+    <!-- ⑤ 収録単語一覧画面 -->
+    <main id="screen-list" class="screen">
+      <div class="card">
+        <div class="section-header">
+          <h2>収録単語一覧</h2>
+          <span id="list-count-badge" class="count-badge">0語</span>
+        </div>
+        <input type="text" id="search-word-input" class="search-input" placeholder="🔍 単語や意味で検索...">
+        <ul id="word-list-ul" class="word-list-ul"></ul>
+      </div>
+    </main>
+
+    <!-- ⑥ データ画面 -->
+    <main id="screen-data" class="screen">
+      <div class="card">
+        <h2>学習データ（クラウド同期）</h2>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">総テスト回数</span>
+            <span id="stat-sessions" class="stat-value">0回</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">累計解答数</span>
+            <span id="stat-total-q" class="stat-value">0問</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">平均正答率</span>
+            <span id="stat-accuracy" class="stat-value">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <h3>間違えた回数が多い単語</h3>
+          <button id="reset-data-btn" class="danger-btn">成績リセット</button>
+        </div>
+        <ul id="mistake-list" class="mistake-list"></ul>
+      </div>
+
+      <div class="card">
+        <h3>過去のテスト履歴</h3>
+        <ul id="history-list" class="history-list"></ul>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>
