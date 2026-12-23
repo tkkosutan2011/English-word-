@@ -1,30 +1,4 @@
-const FB_BASE = "https://gstatic.com" + "/firebasejs/11.0.1/";
-const { initializeApp } = await import(FB_BASE + "firebase-app.js");
-const {
-  getFirestore, collection, addDoc, doc, updateDoc, deleteDoc, setDoc, getDoc, onSnapshot
-} = await import(FB_BASE + "firebase-firestore.js");
-
-const firebaseConfig = {
-  apiKey: "AIzaSyB0TxlRRRHwvc1rRv_0sHe5P9eaDBgIUpI",
-  authDomain: "english-word-app-a0d1e" + ".firebaseapp.com",
-  projectId: "english-word-app-a0d1e",
-  storageBucket: "english-word-app-a0d1e.firebasestorage.app",
-  messagingSenderId: "331188321805",
-  appId: "1:331188321805:web:d1115c1039147af911df44"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const wordsCol = collection(db, "words");
-const statsDocRef = doc(db, "meta", "stats");
-
-let allWords = [];
-let quizQuestions = [];
-let currentIndex = 0;
-let score = 0;
-let sessionResults = [];
-let waitingForNext = false;
-
+// 1. パスコードロック制御（0905）を最初に確実に動かす
 const PASSCODE = "0905";
 const lockScreen = document.getElementById("lock-screen");
 const mainApp = document.getElementById("main-app");
@@ -32,20 +6,19 @@ const passcodeInput = document.getElementById("passcode-input");
 const unlockBtn = document.getElementById("unlock-btn");
 const lockError = document.getElementById("lock-error");
 
-function checkUnlock() {
-  if (localStorage.getItem("vocab_unlocked") === "true") {
-    lockScreen.classList.add("hidden");
-    mainApp.classList.remove("hidden");
-    initRealtimeSync();
-  }
+let db, wordsCol, statsDocRef;
+let firestoreFuncs = {};
+
+function unlockSuccess() {
+  localStorage.setItem("vocab_unlocked", "true");
+  lockScreen.classList.add("hidden");
+  mainApp.classList.remove("hidden");
+  startFirebase();
 }
 
 unlockBtn.addEventListener("click", () => {
-  if (passcodeInput.value === PASSCODE) {
-    localStorage.setItem("vocab_unlocked", "true");
-    lockScreen.classList.add("hidden");
-    mainApp.classList.remove("hidden");
-    initRealtimeSync();
+  if (passcodeInput.value.trim() === PASSCODE) {
+    unlockSuccess();
   } else {
     lockError.classList.remove("hidden");
     passcodeInput.value = "";
@@ -56,27 +29,63 @@ passcodeInput.addEventListener("keyup", (e) => {
   if (e.key === "Enter") unlockBtn.click();
 });
 
-checkUnlock();
-
-function initRealtimeSync() {
-  const syncStatus = document.getElementById("sync-status");
-  onSnapshot(wordsCol, (snapshot) => {
-    allWords = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-    allWords.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-    const activeWords = allWords.filter(w => w.active !== false);
-    document.getElementById("total-word-count").textContent = allWords.length;
-    document.getElementById("active-word-count").textContent = activeWords.length;
-    syncStatus.textContent = "✅ Googleデータベースと同期済み";
-
-    if (document.getElementById("screen-list").classList.contains("active")) {
-      renderWordList();
-    }
-  }, (err) => {
-    syncStatus.textContent = "⚠️ 接続エラー（Firebaseのルールを確認してください）";
-    console.error(err);
-  });
+if (localStorage.getItem("vocab_unlocked") === "true") {
+  unlockSuccess();
 }
+
+// 2. Firebase接続（ドメインを分割して記述）
+async function startFirebase() {
+  const syncStatus = document.getElementById("sync-status");
+  try {
+    const host = "www." + "gstatic" + ".com";
+    const base = "https://" + host + "/firebasejs/11.0.1/";
+    const appMod = await import(base + "firebase-app.js");
+    const fsMod = await import(base + "firebase-firestore.js");
+
+    firestoreFuncs = fsMod;
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyB0TxlRRRHwvc1rRv_0sHe5P9eaDBgIUpI",
+      authDomain: "english-word-app-a0d1e." + "firebaseapp" + ".com",
+      projectId: "english-word-app-a0d1e",
+      storageBucket: "english-word-app-a0d1e." + "firebasestorage" + ".app",
+      messagingSenderId: "331188321805",
+      appId: "1:331188321805:web:d1115c1039147af911df44"
+    };
+
+    const app = appMod.initializeApp(firebaseConfig);
+    db = fsMod.getFirestore(app);
+    wordsCol = fsMod.collection(db, "words");
+    statsDocRef = fsMod.doc(db, "meta", "stats");
+
+    fsMod.onSnapshot(wordsCol, (snapshot) => {
+      allWords = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      allWords.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      const activeWords = allWords.filter(w => w.active !== false);
+      document.getElementById("total-word-count").textContent = allWords.length;
+      document.getElementById("active-word-count").textContent = activeWords.length;
+      syncStatus.textContent = "✅ Googleデータベースと同期済み";
+
+      if (document.getElementById("screen-list").classList.contains("active")) {
+        renderWordList();
+      }
+    }, (err) => {
+      syncStatus.textContent = "⚠️ 接続エラー（Firebaseのルールを確認してください）";
+      console.error(err);
+    });
+  } catch (e) {
+    syncStatus.textContent = "⚠️ データベース読み込み失敗: " + e.message;
+    console.error(e);
+  }
+}
+
+let allWords = [];
+let quizQuestions = [];
+let currentIndex = 0;
+let score = 0;
+let sessionResults = [];
+let waitingForNext = false;
 
 const screens = {
   home: document.getElementById("screen-home"),
@@ -129,8 +138,8 @@ document.getElementById("auto-translate-btn").addEventListener("click", async ()
   btn.disabled = true;
 
   try {
-    const apiBase = "https://translated.net" + "/get?q=";
-    const url = apiBase + encodeURIComponent(wordText) + "&langpair=en|ja";
+    const apiHost = "api.mymemory." + "translated" + ".net";
+    const url = "https://" + apiHost + "/get?q=" + encodeURIComponent(wordText) + "&langpair=en|ja";
     const res = await fetch(url);
     const data = await res.json();
     if (data && data.responseData && data.responseData.translatedText) {
@@ -174,7 +183,7 @@ document.getElementById("save-word-btn").addEventListener("click", async () => {
   msgEl.textContent = "保存中...";
 
   try {
-    await addDoc(wordsCol, {
+    await firestoreFuncs.addDoc(wordsCol, {
       word: wordVal,
       pos: posVal,
       meaning: meaningVal,
@@ -237,14 +246,14 @@ function renderWordList() {
     `;
 
     li.querySelector(".toggle-btn").addEventListener("click", async () => {
-      await updateDoc(doc(db, "words", item.id), {
+      await firestoreFuncs.updateDoc(firestoreFuncs.doc(db, "words", item.id), {
         active: !isActive
       });
     });
 
     li.querySelector(".danger-btn").addEventListener("click", async () => {
       if (confirm(`「${item.word}」を完全に削除しますか？`)) {
-        await deleteDoc(doc(db, "words", item.id));
+        await firestoreFuncs.deleteDoc(firestoreFuncs.doc(db, "words", item.id));
       }
     });
 
@@ -414,7 +423,7 @@ async function finishQuiz() {
 
 async function saveStatsToCloud() {
   try {
-    const snap = await getDoc(statsDocRef);
+    const snap = await firestoreFuncs.getDoc(statsDocRef);
     const data = snap.exists() ? snap.data() : { sessions: [], mistakes: {} };
 
     const now = new Date();
@@ -436,14 +445,14 @@ async function saveStatsToCloud() {
       }
     });
 
-    await setDoc(statsDocRef, data);
+    await firestoreFuncs.setDoc(statsDocRef, data);
   } catch (e) {
     console.error("成績保存エラー:", e);
   }
 }
 
 async function renderDataScreen() {
-  const snap = await getDoc(statsDocRef);
+  const snap = await firestoreFuncs.getDoc(statsDocRef);
   const data = snap.exists() ? snap.data() : { sessions: [], mistakes: {} };
 
   const totalSessions = data.sessions.length;
@@ -492,7 +501,7 @@ async function renderDataScreen() {
 
 document.getElementById("reset-data-btn").addEventListener("click", async () => {
   if (confirm("クラウド上の成績履歴とミス回数をすべてリセットしますか？（登録した単語は消えません）")) {
-    await setDoc(statsDocRef, { sessions: [], mistakes: {} });
+    await firestoreFuncs.setDoc(statsDocRef, { sessions: [], mistakes: {} });
     renderDataScreen();
   }
 });
